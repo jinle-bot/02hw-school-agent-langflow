@@ -1,0 +1,78 @@
+services:
+  postgres:
+    image: postgres:17
+
+    environment:
+      POSTGRES_DB: db_school
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U admin -d db_school
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  langflow:
+    image: langflowai/langflow:latest
+
+    ports:
+      - "127.0.0.1:8000:7860"
+
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+
+      LANGFLOW_AUTO_LOGIN: "true"
+      LANGFLOW_SKIP_AUTH_AUTO_LOGIN: "true"
+
+      LANGFLOW_ALLOW_CUSTOM_COMPONENTS: "true"
+
+      # Adresář, ve kterém LangFlow hledá vlastní komponenty.
+      LANGFLOW_COMPONENTS_PATH: /app/custom_components
+
+      # Adresář, ve kterém LangFlow hledá vlastní flows
+      LANGFLOW_LOAD_FLOWS_PATH: /app/flows
+
+      LANGFLOW_SSRF_ALLOWED_HOSTS: >-
+        host.docker.internal,localhost,127.0.0.1,postgres
+
+      LANGFLOW_MCP_SERVER_ALLOWED_PACKAGES: >-
+        mcp-proxy,lfx,mcp-server-fetch
+
+      LANGFLOW_CONFIG_DIR: /app/langflow
+      LANGFLOW_SAVE_DB_IN_CONFIG_DIR: "true"
+
+      # Umožní například:
+      # from shared_logic.grading import calculate_weighted_average
+      PYTHONPATH: /app
+
+      # Connection string dostupný vlastním Python komponentám.
+      SCHOOL_DATABASE_URL: >-
+        postgresql+psycopg://admin:password@postgres:5432/db_school
+
+    volumes:
+      # Trvalá data a konfigurace LangFlow.
+      - langflow_data:/app/langflow
+
+      # Sdílená běžná Python logika.
+      - ./shared_logic:/app/shared_logic:ro
+
+      # Vlastní komponenty zobrazované v LangFlow editoru.
+      - ./custom_components:/app/custom_components:ro
+
+      # Vlastní flows zobrazované v LangFlow editoru.
+      - ./flows:/app/flows:ro
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  langflow_data:
